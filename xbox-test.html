@@ -86,7 +86,7 @@ function patchFrame(){
   win=frame.contentWindow;doc=win.document;
   const st=doc.createElement('style');st.textContent=style;doc.head.appendChild(st);
   originalGet=win.navigator.getGamepads.bind(win.navigator);
-  try{Object.defineProperty(win.navigator,'getGamepads',{configurable:true,value:()=>activeScope()?[]:originalGet()})}catch(e){}
+  try{Object.defineProperty(win.navigator,'getGamepads',{configurable:true,value:()=>{const pads=originalGet();if(!activeScope())return pads;return [...pads].map(p=>p?{id:p.id,index:p.index,connected:p.connected,mapping:p.mapping,timestamp:p.timestamp,axes:(p.axes||[]).map(()=>0),buttons:(p.buttons||[]).map(()=>({pressed:false,touched:false,value:0}))}:null)}})}catch(e){}
   const canvas=doc.getElementById('game');
   if(canvas&&canvas.requestPointerLock){const req=canvas.requestPointerLock.bind(canvas);canvas.requestPointerLock=()=>{const p=navigator.getGamepads?.()||[];if(p.some(x=>x&&x.connected))return;return req()}}
   doc.addEventListener('click',e=>{if(e.target.closest('button,input,select,textarea'))setTimeout(()=>{if(activeScope())setFocus(e.target.closest('button,input,select,textarea'))},0)},true);
