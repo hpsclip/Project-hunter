@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>PROJECT HUNTER — Xbox Compatibility Test</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101417}
+#game-frame{display:block;width:100%;height:100%;border:0}
+#test-status{position:fixed;z-index:9999;left:10px;top:10px;padding:7px 10px;background:#101820dd;border:1px solid #7f929f;color:#e8eef2;font:11px Arial;pointer-events:none;opacity:0;transition:opacity .2s}
+body.pad #test-status{opacity:.9}
+</style>
+</head>
+<body>
+<iframe id="game-frame" title="Project Hunter game" src="./index.html" allow="gamepad; fullscreen; pointer-lock"></iframe>
+<div id="test-status">XBOX CONTROLLER CONNECTED · A SELECT · B BACK · LB/RB TABS</div>
+<script>
+(()=>{
+ const frame=document.getElementById('game-frame');
+ let doc=null,win=null,connected=false;
+ const padNow=()=>{try{return !!(navigator.getGamepads&&[...navigator.getGamepads()].some(p=>p&&p.connected))}catch(_){return false}};
+ function install(){
+  try{win=frame.contentWindow;doc=frame.contentDocument;if(!doc||!doc.body)return false;
+   if(doc.documentElement.dataset.xboxCompatInstalled==='1')return true;
+   doc.documentElement.dataset.xboxCompatInstalled='1';
+   const style=doc.createElement('style');
+   style.textContent=`
+    :where(button,[role="button"],[data-nav],input,select,textarea,[contenteditable="true"]):focus-visible,
+    :where(button,[role="button"],[data-nav],input,select,textarea,[contenteditable="true"]).focus{
+     outline:3px solid #f2d03b!important;outline-offset:4px!important;
+     box-shadow:0 0 0 2px #101417,0 0 16px #f2d03b55!important;
+     position:relative;z-index:999!important
+    }
+    :where(input,textarea,select).focus{caret-color:#f2d03b!important}
+   `;
+   doc.head.appendChild(style);
+   doc.querySelectorAll('input,textarea,select,[contenteditable="true"]').forEach(e=>{e.setAttribute('data-nav','');if(!e.hasAttribute('tabindex'))e.tabIndex=0});
+   doc.querySelectorAll('.lb-tabs [data-tab]').forEach(e=>{e.setAttribute('data-nav','');e.setAttribute('role','button');e.tabIndex=0});
+   const proto=win.HTMLCanvasElement&&win.HTMLCanvasElement.prototype;
+   if(proto&&!proto.__xboxPointerGuard){const original=proto.requestPointerLock;proto.requestPointerLock=function(){if(padNow()||connected)return Promise.resolve();return original?original.apply(this,arguments):undefined};proto.__xboxPointerGuard=true}
+   return true;
+  }catch(e){return false}
+ }
+ frame.addEventListener('load',()=>{install();setTimeout(install,250);setTimeout(install,1200)});
+ function tick(){const p=padNow();if(p!==connected){connected=p;document.body.classList.toggle('pad',p);if(p)install()}if(doc&&doc.body&&connected){doc.body.classList.add('gamepad-connected');const c=doc.querySelector('#game');if(c&&doc.pointerLockElement===c)doc.exitPointerLock?.()}requestAnimationFrame(tick)}
+ requestAnimationFrame(tick);
+ window.addEventListener('gamepadconnected',()=>{connected=true;document.body.classList.add('pad');install()});
+ window.addEventListener('gamepaddisconnected',()=>{connected=padNow();document.body.classList.toggle('pad',connected)});
+})();
+</script>
+</body>
+</html>
