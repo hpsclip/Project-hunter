@@ -16,7 +16,7 @@ body.pad #test-status{opacity:.9}
 <script>
 (()=>{
  const frame=document.getElementById('game-frame');
- let doc=null,win=null,connected=false;
+ let doc=null,win=null,connected=false,lastB=false;
  const padNow=()=>{try{return !!(navigator.getGamepads&&[...navigator.getGamepads()].some(p=>p&&p.connected))}catch(_){return false}};
  function install(){
   try{win=frame.contentWindow;doc=frame.contentDocument;if(!doc||!doc.body)return false;
@@ -41,7 +41,9 @@ body.pad #test-status{opacity:.9}
   }catch(e){return false}
  }
  frame.addEventListener('load',()=>{install();setTimeout(install,250);setTimeout(install,1200)});
- function tick(){const p=padNow();if(p!==connected){connected=p;document.body.classList.toggle('pad',p);if(p)install()}if(doc&&doc.body&&connected){doc.body.classList.add('gamepad-connected');const c=doc.querySelector('#game');if(c&&doc.pointerLockElement===c)doc.exitPointerLock?.()}requestAnimationFrame(tick)}
+ function tick(){const p=padNow();if(p!==connected){connected=p;document.body.classList.toggle('pad',p);if(p)install()}if(doc&&doc.body&&connected){doc.body.classList.add('gamepad-connected');const c=doc.querySelector('#game');if(c&&doc.pointerLockElement===c)doc.exitPointerLock?.();
+  try{const gp=[...navigator.getGamepads()].find(x=>x&&x.connected),b=!!(gp&&gp.buttons[1]&&gp.buttons[1].pressed);if(b&&!lastB){const active=doc.querySelector('.lb-tabs [data-tab].on'),menu=doc.querySelector('.lb');const settings=doc.querySelector('#settings'),pause=doc.querySelector('#pause');if(menu&& !menu.classList.contains('hidden')&&active&&active.dataset.tab!=='play'&&(!settings||settings.classList.contains('hidden'))&&(!pause||pause.classList.contains('hidden'))){doc.querySelector('.lb-tabs [data-tab="play"]')?.click();doc.activeElement?.blur?.()}}lastB=b}catch(_){}
+ }requestAnimationFrame(tick)}
  requestAnimationFrame(tick);
  window.addEventListener('gamepadconnected',()=>{connected=true;document.body.classList.add('pad');install()});
  window.addEventListener('gamepaddisconnected',()=>{connected=padNow();document.body.classList.toggle('pad',connected)});
