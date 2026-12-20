@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>PROJECT HUNTER — Xbox Test</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080d12}#gameframe{position:fixed;inset:0;width:100%;height:100%;border:0}
+</style>
+</head>
+<body>
+<iframe id="gameframe" src="./index.html" allow="fullscreen; gamepad; autoplay"></iframe>
+<script>
+(()=> {
+'use strict';
+const frame=document.getElementById('gameframe');
+let doc=null,win=null,originalGet=null,focus=null,lastScope=null,repeat=0,lastDir='',prev=[],padSeen=false;
+const style=`
+:where(button,input,select,textarea,[role="button"],[data-nav]).xbox-focus{outline:3px solid #ffe15a!important;outline-offset:3px!important;box-shadow:0 0 0 2px #07101a,0 0 16px #ffe15a99!important;position:relative;z-index:9999!important}
+.og-row.xbox-focus{background:rgba(26,76,125,.95)!important}
+`;
+function visible(el){if(!el||el.disabled)return false;const r=el.getBoundingClientRect(),s=win.getComputedStyle(el);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'&&el.getClientRects().length>0}
+function activeScope(){
+ if(!doc)return null;
+ const shown=id=>{const e=doc.getElementById(id);return e&&!e.classList.contains('hidden')};
+ if(shown('settings'))return doc.getElementById('settings');
+ if(shown('pause'))return doc.getElementById('pause');
+ if(shown('ready-panel'))return doc.getElementById('ready-panel');
+ if(shown('menu'))return doc.getElementById('menu');
+ return null;
+}
+function candidates(scope){
+ if(!scope)return [];
+ let list=[...scope.querySelectorAll('button,input,select,textarea,[role="button"],[data-nav]')].filter(visible);
+ if(scope.id==='settings'){
+  list=list.filter(e=>e.matches('.og-tab,.og-row,#close-settings')||e.matches('button')&&!e.closest('.og-row'));
+  const rows=[...scope.querySelectorAll('.og-row')].filter(visible);
+  list.push(...rows);
+  list=list.filter((e,i,a)=>a.indexOf(e)===i);
+ }
+ return list.filter(e=>!e.matches('.og-arrow')||!e.closest('.og-row'));
+}
+function setFocus(el){
+ if(focus)focus.classList.remove('xbox-focus');
+ focus=el||null;
+ if(focus){focus.classList.add('xbox-focus');focus.scrollIntoView({block:'nearest',inline:'nearest'});}
+}
+function list(){return candidates(activeScope())}
+function move(dx,dy){
+ const l=list();if(!l.length)return;
+ if(!focus||!l.includes(focus)){setFocus(l[0]);return}
+ const a=focus.getBoundingClientRect(),ax=a.left+a.width/2,ay=a.top+a.height/2;
+ let best=null,score=Infinity;
+ for(const e of l){if(e===focus)continue;const r=e.getBoundingClientRect(),x=r.left+r.width/2-ax,y=r.top+r.height/2-ay,along=x*dx+y*dy;if(along<8)continue;const cross=Math.abs(x*dy-y*dx);const v=along+cross*1.7;if(v<score){score=v;best=e}}
+ if(best)setFocus(best);
+}
+function adjustRow(d){
+ if(!focus)return false;
+ if(focus.classList.contains('og-row')){const b=focus.querySelectorAll('.og-arrow');(d<0?b[0]:b[1])?.click();return true}
+ if(focus.matches('input[type="range"]')){focus.value=String(Number(focus.value)+(d<0?-1:1));focus.dispatchEvent(new Event('input',{bubbles:true}));focus.dispatchEvent(new Event('change',{bubbles:true}));return true}
+ return false;
+}
+function activate(){
+ if(!focus)return;
+ if(focus.matches('input,textarea,select')){focus.focus();return}
+ focus.click();
+}
+function back(){
+ if(!doc)return;
+ if(!doc.getElementById('settings').classList.contains('hidden')){doc.getElementById('close-settings').click();return}
+ if(!doc.getElementById('pause').classList.contains('hidden')){doc.getElementById('resume').click();return}
+ if(!doc.getElementById('ready-panel').classList.contains('hidden')){doc.getElementById('back-lobby').click();return}
+ if(!doc.getElementById('tab-locker').classList.contains('hidden')||!doc.getElementById('tab-career').classList.contains('hidden')){doc.querySelector('.lb-tabs [data-tab="play"]')?.click();return}
+}
+function switchTab(d){
+ const scope=activeScope();if(!scope)return;
+ if(scope.id==='settings'){
+  const tabs=[...scope.querySelectorAll('.og-tab')];const i=tabs.findIndex(t=>t.classList.contains('active'));tabs[(i+(d>0?1:tabs.length-1))%tabs.length]?.click();setFocus(null);return
+ }
+ if(scope.id==='menu'){
+  const tabs=[...scope.querySelectorAll('.lb-tabs [data-tab]')];const active=scope.querySelector('.lb-tabs [data-tab].on');const i=tabs.indexOf(active);tabs[(i+(d>0?1:tabs.length-1))%tabs.length]?.click();setFocus(null)
+ }
+}
+function patchFrame(){
+ try{
+  win=frame.contentWindow;doc=win.document;
+  const st=doc.createElement('style');st.textContent=style;doc.head.appendChild(st);
+  originalGet=win.navigator.getGamepads.bind(win.navigator);
+  try{Object.defineProperty(win.navigator,'getGamepads',{configurable:true,value:()=>activeScope()?[]:originalGet()})}catch(e){}
+  const canvas=doc.getElementById('game');
+  if(canvas&&canvas.requestPointerLock){const req=canvas.requestPointerLock.bind(canvas);canvas.requestPointerLock=()=>{const p=navigator.getGamepads?.()||[];if(p.some(x=>x&&x.connected))return;return req()}}
+  doc.addEventListener('click',e=>{if(e.target.closest('button,input,select,textarea'))setTimeout(()=>{if(activeScope())setFocus(e.target.closest('button,input,select,textarea'))},0)},true);
+ }catch(e){console.warn('Xbox test bridge:',e)}
+}
+frame.addEventListener('load',patchFrame);
+function tick(){
+ requestAnimationFrame(tick);
+ if(!doc||!win)return;
+ const pads=navigator.getGamepads?.()||[],g=[...pads].find(p=>p&&p.connected);
+ if(!g){padSeen=false;setFocus(null);return}
+ padSeen=true;
+ const scope=activeScope();
+ if(!scope){lastScope=null;setFocus(null);prev=g.buttons.map(b=>!!b.pressed);return}
+ if(scope!==lastScope){lastScope=scope;setFocus(list()[0]||null);repeat=0;lastDir=''}
+ const pressed=i=>!!(g.buttons[i]&&g.buttons[i].pressed),edge=i=>pressed(i)&&!prev[i];
+ const dx=(pressed(15)?1:0)-(pressed(14)?1:0),dy=(pressed(13)?1:0)-(pressed(12)?1:0);
+ const ax=Math.abs(g.axes[0]||0)>.58?Math.sign(g.axes[0]):0,ay=Math.abs(g.axes[1]||0)>.58?Math.sign(g.axes[1]):0;
+ const x=dx||ax,y=dy||ay,dir=x+','+y;
+ if(x||y){repeat-=1/60;if(dir!==lastDir||repeat<=0){if(y)move(0,y);else if(x){if(scope.id==='settings'&&focus?.classList.contains('og-row'))adjustRow(x);else move(x,0)}repeat=dir===lastDir?.15:.34;lastDir=dir}}else{repeat=0;lastDir=''}
+ if(edge(4))switchTab(-1);
+ if(edge(5))switchTab(1);
+ if(edge(0))activate();
+ if(edge(1))back();
+ prev=g.buttons.map(b=>!!b.pressed);
+}
+frame.src='./index.html';
+requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
